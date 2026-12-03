@@ -271,6 +271,47 @@ html, [data-testid="stMain"], [data-testid="stAppScrollToBottomContainer"] {{ sc
   .stApp {{ timeline-scope: --page; }} [data-testid="stMain"] {{ scroll-timeline: --page block; }}
   .scroll-progress {{ animation: progress linear both; animation-timeline: --page; }}
 }}
+
+/* ================= text motion: plays in when scrolling down, reverses when scrolling up ================= */
+@keyframes textin {{ from {{ opacity:0; transform: translateY(.55em) skewY(3deg); clip-path: inset(0 0 100% 0); letter-spacing: .02em; filter: blur(6px); }}
+                     to {{ opacity:1; transform: none; clip-path: inset(0 0 -20% 0); filter: none; }} }}
+@keyframes textout {{ from {{ opacity:1; transform:none; filter:none; }} to {{ opacity:0; transform: translateY(-.35em); filter: blur(5px); }} }}
+@keyframes leadin {{ from {{ opacity:0; transform: translateY(22px); filter: blur(4px); }} to {{ opacity:1; transform:none; filter:none; }} }}
+@keyframes eyebrowin {{ from {{ opacity:0; letter-spacing: .6em; }} to {{ opacity:1; letter-spacing: .12em; }} }}
+@keyframes underline {{ from {{ background-size: 0% 1px; }} to {{ background-size: 100% 1px; }} }}
+@keyframes numberin {{ from {{ opacity:0; transform: translateY(30px) scale(.8); filter: blur(8px); }} to {{ opacity:1; transform:none; filter:none; }} }}
+.display, h1.display, h2.display {{ animation: textin 1.1s cubic-bezier(.16,1,.3,1) both; will-change: transform, opacity; }}
+.lead, .frow .b, .story .q p, .card .t {{ animation: leadin 1s cubic-bezier(.16,1,.3,1) .12s both; }}
+.eyebrow {{ animation: eyebrowin 1.2s cubic-bezier(.16,1,.3,1) both; }}
+.stats b, [data-testid="stMetricValue"] {{ display:inline-block; animation: numberin 1s cubic-bezier(.2,1.2,.3,1) both; }}
+.frow .h span {{ background: linear-gradient(currentColor,currentColor) left bottom / 0% 1px no-repeat; animation: underline 1.2s ease .3s both; }}
+@supports (animation-timeline: view()) {{
+  .display, h1.display, h2.display {{ animation: textin both, textout both; animation-timeline: view(), view();
+     animation-range: entry 5% cover 32%, exit 25% exit 100%; animation-duration: auto, auto; }}
+  .lead, .frow .b, .story .q p, .card .t {{ animation: leadin both, textout both; animation-timeline: view(), view();
+     animation-range: entry 10% cover 36%, exit 30% exit 100%; animation-duration: auto, auto; animation-delay: 0s, 0s; }}
+  .eyebrow {{ animation: eyebrowin both, textout both; animation-timeline: view(), view();
+     animation-range: entry 0% cover 30%, exit 30% exit 100%; animation-duration: auto, auto; }}
+  .stats b, [data-testid="stMetricValue"] {{ animation: numberin both; animation-timeline: view(); animation-range: entry 10% cover 30%; animation-duration: auto; }}
+  .frow .h span {{ animation: underline both; animation-timeline: view(); animation-range: entry 30% cover 45%; animation-duration: auto; animation-delay: 0s; }}
+}}
+
+/* ================= page transitions ================= */
+/* old page blurs out while Streamlit builds the new one */
+[data-stale="true"] {{ opacity: .15 !important; filter: blur(6px) saturate(.4); transform: scale(.985); transition: all .35s ease; }}
+@keyframes curtain {{ 0% {{ transform: translateY(0) }} 38% {{ transform: translateY(0) }} 100% {{ transform: translateY(-101%) }} }}
+@keyframes curtain2 {{ 0% {{ transform: translateY(0) }} 48% {{ transform: translateY(0) }} 100% {{ transform: translateY(-101%) }} }}
+@keyframes ptitle {{ 0% {{ opacity:0; transform: translateY(40px); clip-path: inset(0 0 100% 0) }} 25%,45% {{ opacity:1; transform:none; clip-path: inset(0 0 -10% 0) }}
+                    70%,100% {{ opacity:0; transform: translateY(-50px) }} }}
+@keyframes pagein {{ from {{ opacity:0; transform: translateY(60px); filter: blur(8px) }} to {{ opacity:1; transform:none; filter:none }} }}
+.pt {{ position: fixed; inset: 0; z-index: 9998; pointer-events: none; }}
+.pt .c2 {{ position:absolute; inset:0; background:{BLUE}; animation: curtain2 1.25s cubic-bezier(.77,0,.18,1) both; }}
+.pt .c1 {{ position:absolute; inset:0; background:#0e0e0e; animation: curtain 1.15s cubic-bezier(.77,0,.18,1) both;
+           display:flex; align-items:center; justify-content:center; flex-direction:column; gap:14px; }}
+.pt .c1 b {{ font: 400 64px/1 var(--sans); letter-spacing:-.045em; color:#f3f1ec; animation: ptitle 1.15s cubic-bezier(.16,1,.3,1) both; }}
+.pt .c1 i {{ font: 500 11px var(--mono); letter-spacing:.2em; text-transform:uppercase; color:#8b8f96; font-style:normal;
+             animation: ptitle 1.15s cubic-bezier(.16,1,.3,1) .05s both; }}
+.page-enter ~ div, .page-enter {{ animation: pagein .9s cubic-bezier(.16,1,.3,1) .55s both; }}
 @media (prefers-reduced-motion: reduce) {{ *, *::before {{ animation: none !important; transition: none !important; }} }}
 </style>
 <div class="scroll-progress"></div>
@@ -469,3 +510,28 @@ def section_head(num, eyebrow, title, lead, light=False, center=False):
 <div class="eyebrow">{num} — {eyebrow}</div>
 <h2 class="display" style="font-size:44px;color:{color};margin:14px 0 14px;{align}">{title}</h2>
 <p class="{lead_cls}" style="{align}">{lead}</p></div>""")
+
+
+def page_transition(page, num):
+    """Cinematic curtain when the user switches page, then scroll back to the top."""
+    prev = st.session_state.get("_prev_page")
+    st.session_state["_prev_page"] = page
+    if prev is None or prev == page:
+        return
+    st.session_state["_pt_n"] = st.session_state.get("_pt_n", 0) + 1
+    n = st.session_state._pt_n
+    # Streamlit reuses DOM nodes, so give the keyframes a fresh name every time: a new animation-name always replays
+    html(f"""<style>
+@keyframes c1_{n} {{ 0%,38% {{ transform: translateY(0) }} 100% {{ transform: translateY(-101%) }} }}
+@keyframes c2_{n} {{ 0%,48% {{ transform: translateY(0) }} 100% {{ transform: translateY(-101%) }} }}
+@keyframes t_{n} {{ 0% {{ opacity:0; transform: translateY(40px); clip-path: inset(0 0 100% 0) }} 25%,45% {{ opacity:1; transform:none; clip-path: inset(0 0 -10% 0) }}
+                   70%,100% {{ opacity:0; transform: translateY(-50px) }} }}
+@keyframes in_{n} {{ from {{ opacity:0; transform: translateY(50px); filter: blur(8px) }} to {{ opacity:1; transform:none; filter:none }} }}
+.pt .c1 {{ animation-name: c1_{n} !important; }} .pt .c2 {{ animation-name: c2_{n} !important; }}
+.pt .c1 b, .pt .c1 i {{ animation-name: t_{n} !important; }}
+[class*="st-key-dark_head"] {{ animation: in_{n} .9s cubic-bezier(.16,1,.3,1) .5s both !important; }}
+</style><div class="pt"><div class="c2"></div><div class="c1"><i>{num} / InsightMart</i><b>{page}</b></div></div>""")
+    import streamlit.components.v1 as components
+    components.html(f"""<script>/*{st.session_state._pt_n}*/
+const m = window.parent.document.querySelector('[data-testid="stMain"]');
+if (m) m.scrollTo({{top: 0, behavior: 'instant'}});</script>""", height=0)

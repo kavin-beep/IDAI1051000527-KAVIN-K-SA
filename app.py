@@ -157,6 +157,8 @@ with st.container(key="navbar"):
         f_mar = st.multiselect("Marital status", ["Single", "Married"], default=["Single", "Married"])
     c_cta.link_button("View notebook", "https://colab.research.google.com/github/kavin-beep/IDAI1051000527-KAVIN-K-SA/blob/main/BlackFriday_Insights.ipynb")
 
+ui.page_transition(page, f"{PAGES.index(page) + 1:02d}")
+
 df = df_all[df_all.Gender.isin(f_gender) & df_all.Age.isin(f_age) & df_all.City_Category.isin(f_city) & df_all.Marital.isin(f_mar)]
 filtered = len(df) < len(df_all)
 if df.empty and page in ("Overview", "Patterns"):
