@@ -232,7 +232,48 @@ h1, h2, h3 {{ font-family: var(--sans) !important; font-weight: 400 !important; 
 .iso-tag {{ font: 500 9px var(--mono); letter-spacing: .06em; text-transform: uppercase; }}
 .hoverlift g.cube {{ transition: transform .3s; }}
 .hoverlift g.cube:hover {{ transform: translateY(-10px); }}
+
+/* ================= cinematic scroll motion ================= */
+html, [data-testid="stMain"], [data-testid="stAppScrollToBottomContainer"] {{ scroll-behavior: smooth; }}
+@keyframes reveal {{ from {{ opacity: 0; transform: translateY(70px) scale(.97); filter: blur(10px); }}
+                     to {{ opacity: 1; transform: none; filter: none; }} }}
+@keyframes wipe {{ from {{ clip-path: inset(0 100% 0 0); opacity:.2 }} to {{ clip-path: inset(0 0 0 0); opacity:1 }} }}
+@keyframes barup {{ from {{ transform: scaleY(0); opacity:.2 }} to {{ transform: scaleY(1); opacity:1 }} }}
+@keyframes draw {{ from {{ stroke-dashoffset: 3000 }} to {{ stroke-dashoffset: 0 }} }}
+@keyframes pop {{ from {{ transform: scale(0); opacity:0 }} to {{ transform: scale(1); opacity:1 }} }}
+@keyframes progress {{ from {{ transform: scaleX(0) }} to {{ transform: scaleX(1) }} }}
+@keyframes glowpulse {{ 0%,100% {{ opacity:.55 }} 50% {{ opacity:1 }} }}
+
+.reveal-me, [class*="st-key-light"], [class*="st-key-dark"], [class*="st-key-paper2"], .sec, .frow, .card, .stats > div,
+.story, .foot, [data-testid="stMetric"] {{ animation: reveal 1s cubic-bezier(.16,1,.3,1) both; }}
+[data-testid="stPlotlyChart"] {{ animation: wipe 1.3s cubic-bezier(.65,0,.35,1) both; position: relative; }}
+/* chart vignette + glow frame */
+[class*="st-key-dark"] [data-testid="stPlotlyChart"] {{ background: radial-gradient(120% 90% at 50% 0%, rgba(47,60,255,.10), rgba(0,0,0,0) 60%);
+   border: 1px solid rgba(255,255,255,.06); padding: 6px 8px; }}
+[class*="st-key-dark"] [data-testid="stPlotlyChart"]::before {{ content:""; position:absolute; left:0; right:0; top:0; height:1px;
+   background: linear-gradient(90deg, transparent, {BLUE}, transparent); animation: glowpulse 3.5s ease-in-out infinite; }}
+[class*="st-key-dark"] .js-plotly-plot .barlayer, [class*="st-key-dark"] .js-plotly-plot .scatterlayer .js-line {{
+   filter: drop-shadow(0 0 7px rgba(47,60,255,.55)); }}
+.js-plotly-plot .barlayer .point path {{ transform-box: fill-box; transform-origin: bottom; animation: barup 1.1s cubic-bezier(.2,.9,.2,1) both; }}
+.js-plotly-plot .scatterlayer .js-line {{ stroke-dasharray: 3000; animation: draw 2s ease-out both; }}
+.js-plotly-plot .scatterlayer .points path {{ transform-box: fill-box; transform-origin: center; animation: pop .8s cubic-bezier(.3,1.6,.5,1) both; }}
+.js-plotly-plot .pielayer .slice {{ animation: fadein 1s ease both; }}
+.scroll-progress {{ position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 10000; background: {BLUE};
+   transform-origin: left; transform: scaleX(0); box-shadow: 0 0 10px {BLUE}; }}
+
+/* when the browser supports scroll-driven animations, tie every effect to the scroll position */
+@supports (animation-timeline: view()) {{
+  .reveal-me, [class*="st-key-light"], [class*="st-key-dark"], [class*="st-key-paper2"], .sec, .frow, .card, .stats > div,
+  .story, .foot, [data-testid="stMetric"] {{ animation-timeline: view(); animation-range: entry 0% cover 28%; animation-duration: auto; }}
+  [data-testid="stPlotlyChart"] {{ animation-timeline: view(); animation-range: entry 5% cover 35%; animation-duration: auto; }}
+  .js-plotly-plot .barlayer .point path, .js-plotly-plot .scatterlayer .js-line, .js-plotly-plot .scatterlayer .points path {{
+     animation-timeline: view(); animation-range: entry 10% cover 40%; animation-duration: auto; }}
+  .stApp {{ timeline-scope: --page; }} [data-testid="stMain"] {{ scroll-timeline: --page block; }}
+  .scroll-progress {{ animation: progress linear both; animation-timeline: --page; }}
+}}
+@media (prefers-reduced-motion: reduce) {{ *, *::before {{ animation: none !important; transition: none !important; }} }}
 </style>
+<div class="scroll-progress"></div>
 """, unsafe_allow_html=True)
 
 
@@ -395,8 +436,26 @@ def style_fig(fig, light=False, height=None, legend=True):
                       title=dict(font=dict(size=15, color=fg), x=0, xanchor="left"), margin=dict(l=10, r=10, t=48, b=10),
                       hoverlabel=dict(font_family="JetBrains Mono", bgcolor="#111", font_color="#fff", bordercolor="#333"),
                       legend=dict(orientation="h", y=1.08, x=0, font=dict(size=11)) if legend else None, showlegend=legend)
-    fig.update_xaxes(gridcolor=grid, zerolinecolor=grid, linecolor=grid, tickfont=dict(family="JetBrains Mono", size=10.5))
-    fig.update_yaxes(gridcolor=grid, zerolinecolor=grid, linecolor=grid, tickfont=dict(family="JetBrains Mono", size=10.5))
+    axis = dict(gridcolor=grid, griddash="dot", zerolinecolor=grid, linecolor=grid, showspikes=True, spikecolor=BLUE,
+                spikethickness=1, spikedash="dot", spikemode="across", tickfont=dict(family="JetBrains Mono", size=10.5),
+                title_font=dict(family="JetBrains Mono", size=11))
+    fig.update_xaxes(**axis)
+    fig.update_yaxes(**axis)
+    # cinematic finish: bigger editorial title, smooth glowing lines, crisp bars, soft points
+    fig.update_layout(title_font=dict(size=19, family="Inter Tight, Helvetica Neue, Arial"), bargap=0.32,
+                      hovermode="closest", transition=dict(duration=600, easing="cubic-in-out"))
+    edge = "#f4f2ed" if light else "#141414"
+    for t in fig.data:
+        if t.type == "bar":
+            t.update(marker_line_width=0, opacity=0.95)
+        elif t.type == "scatter" and t.mode and "lines" in t.mode:
+            t.update(line_shape="spline", line_width=3)
+        elif t.type == "scatter":
+            t.update(marker_line=dict(width=0.6, color=edge))
+        elif t.type == "pie":
+            t.update(pull=[0.06] + [0] * (len(t.labels) - 1) if t.labels is not None else None, rotation=90)
+        elif t.type == "histogram":
+            t.update(marker_line=dict(width=0.5, color=edge))
     if height:
         fig.update_layout(height=height)
     return fig
